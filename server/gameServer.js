@@ -145,21 +145,20 @@ function getPlayerCount() {
 
 // ─── Start WebSocket Server ────────────────────────────────────────────────
 
-function startGameServer(port) {
+// The game socket rides on the same HTTP server, so it is reachable on the
+// single port the platform exposes (PORT) and inherits its TLS termination.
+function startGameServer(httpServer) {
   spawnBots();
-  wss = new WebSocket.Server({ port });
+  wss = new WebSocket.Server({ server: httpServer });
 
-  // A bind failure (port already in use, etc.) must not crash the process:
-  // ws re-emits the underlying server's 'error', and an unhandled 'error'
-  // event would take the HTTP server down with it.
   wss.on('error', (err) => {
-    console.error(`[GameServer] WebSocket server error on port ${port}: ${err.message}`);
+    console.error(`[GameServer] WebSocket server error: ${err.message}`);
   });
 
-  wss.on('listening', () => {
-    console.log(`[GameServer] WebSocket listening on port ${port}`);
-    setInterval(gameTick, cfg.TICK_RATE);
-  });
+  // A server that is already listening emits no further 'listening' event, so
+  // the tick loop is started here instead of from that handler.
+  console.log('[GameServer] WebSocket attached to the HTTP server (same port)');
+  setInterval(gameTick, cfg.TICK_RATE);
 
   wss.on('connection', (ws, req) => {
     ws.binaryType = 'nodebuffer';
@@ -195,8 +194,7 @@ function startGameServer(port) {
 
   // ─── Game Loop ─────────────────────────────────────────────────────────
 
-  // Started from the 'listening' handler above, so a failed bind does not
-  // leave a tick loop burning CPU for a socket nobody can connect to.
+  // Started above, right after the socket is attached to the HTTP server.
 }
 
 // ─── Message Handler ───────────────────────────────────────────────────────

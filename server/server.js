@@ -29,11 +29,23 @@ app.use((req, res, next) => { dbReady.then(() => next(), () => next()); });
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
 
-function getActiveServers() {
+// Public WebSocket URL for this request: the game socket is served by the same
+// HTTP server, so it is always the host the client already reached us on.
+// Behind a TLS-terminating proxy (Render) the client-facing scheme arrives in
+// x-forwarded-proto, not in the connection itself.
+function getWsUrl(req) {
+  const first = (v) => String(v || '').split(',')[0].trim();
+  const proto = first(req.headers['x-forwarded-proto']).toLowerCase() || (req.secure ? 'https' : 'http');
+  const host = first(req.headers['x-forwarded-host']) || first(req.headers.host);
+  if (!host) return `ws://localhost:${PORT}`;
+  return `${proto === 'https' ? 'wss' : 'ws'}://${host}`;
+}
+
+function getActiveServers(req) {
   return [
     {
       a: 'Local',
-      b: `ws://localhost:${cfg.WS_PORT}`,
+      b: getWsUrl(req),
       c: getPlayerCount(),
       d: 'sg',
       e: 'as',
@@ -88,7 +100,7 @@ app.get('/api/login/:token', rateLimit, (req, res) => {
     if (user.is_banned) {
       return encodedResponse(res, { code: 201, a: user.ban_reason || 'You are banned.' });
     }
-    const data = db.formatUserResponse(user, getActiveServers());
+    const data = db.formatUserResponse(user, getActiveServers(req));
     return encodedResponse(res, { code: 200, data });
   } catch (err) {
     console.error('[/api/login]', err);
@@ -112,7 +124,7 @@ app.post('/api/google_login/:google_jwt', rateLimit, async (req, res) => {
     if (user.is_banned) {
       return encodedResponse(res, { code: 201, a: user.ban_reason || 'You are banned.' });
     }
-    const data = db.formatUserResponse(user, getActiveServers());
+    const data = db.formatUserResponse(user, getActiveServers(req));
     return encodedResponse(res, { code: 200, data });
   } catch (err) {
     console.error('[/api/google_login]', err);
@@ -147,7 +159,7 @@ app.post('/api/register/:google_jwt', rateLimit, upload.none(), async (req, res)
       mail: payload.email,
     });
 
-    const data = db.formatUserResponse(user, getActiveServers());
+    const data = db.formatUserResponse(user, getActiveServers(req));
     return encodedResponse(res, { code: 200, data });
   } catch (err) {
     if (err.message && err.message.includes('UNIQUE')) {
@@ -169,7 +181,7 @@ app.post('/api/key_login/', rateLimit, upload.none(), (req, res) => {
     if (!user || user.is_banned) {
       return encodedResponse(res, { code: 202 });
     }
-    const data = db.formatUserResponse(user, getActiveServers());
+    const data = db.formatUserResponse(user, getActiveServers(req));
     return encodedResponse(res, { code: 200, data });
   } catch (err) {
     console.error('[/api/key_login]', err);
@@ -189,7 +201,7 @@ app.post('/api/guest_login/', rateLimit, upload.none(), (req, res) => {
     }
     if (!user) return encodedResponse(res, { code: 500, a: 'Could not create guest.' });
  
-    const data = db.formatUserResponse(user, getActiveServers());
+    const data = db.formatUserResponse(user, getActiveServers(req));
     return encodedResponse(res, { code: 200, data });
   } catch (err) {
     console.error('[/api/guest_login]', err);
@@ -214,7 +226,7 @@ app.post('/api/start_game/', upload.none(), (req, res) => {
 
     return res.json({
       code: 200,
-      url: `ws://localhost:${cfg.WS_PORT}`,
+      url: getWsUrl(req),
       v: 4,
       t: Date.now(),
     });
@@ -372,7 +384,6 @@ app.get('*', (req, res) => {
 
 const HOST = process.env.HOST || '0.0.0.0';
 const PORT = Number(process.env.PORT) || cfg.HTTP_PORT;
-const WS_PORT = Number(process.env.WS_PORT) || cfg.WS_PORT;
 
 console.log(`[boot] wormzilla server | node ${process.version} | cwd ${process.cwd()}`);
 console.log(`[boot] HTTP ${HOST}:${PORT} (PORT=${process.env.PORT || `unset, default ${cfg.HTTP_PORT}`})`);
@@ -397,9 +408,9 @@ dbReady = db.init()
 
 dbReady.then(() => {
   try {
-    startGameServer(WS_PORT);
+    startGameServer(httpServer);
   } catch (err) {
-    // The game socket is a separate port; its failure must not take down HTTP.
+    // The game socket shares this server; its failure must not take down HTTP.
     console.error('[GameServer] failed to start:', err.message);
   }
 });
