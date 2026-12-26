@@ -21,6 +21,12 @@ const upload = multer({ storage: multer.memoryStorage() });
 const CLIENT_ROOT = path.join(__dirname, '..');
 app.use(express.static(CLIENT_ROOT));
 
+// The HTTP port is opened before the database finishes initializing, so
+// requests that arrive in that window wait here instead of hitting a
+// not-yet-initialized db. Replaced with the real init promise in start().
+let dbReady = Promise.resolve();
+app.use((req, res, next) => { dbReady.then(() => next(), () => next()); });
+
 // ─── Helpers ───────────────────────────────────────────────────────────────
 
 function getActiveServers() {
@@ -350,6 +356,12 @@ app.get('/ads', (req, res) => {
   res.status(200).send('');
 });
 
+// ─── GET /healthz (platform health check) ─────────────────────────────────
+
+app.get('/healthz', (req, res) => {
+  res.status(200).send('ok');
+});
+
 // ─── Catch-all: serve index.html ──────────────────────────────────────────
 
 app.get('*', (req, res) => {
@@ -358,21 +370,36 @@ app.get('*', (req, res) => {
 
 // ─── Start ────────────────────────────────────────────────────────────────
 
-async function startServer() {
-  const HTTP_PORT = process.env.PORT || cfg.HTTP_PORT;
-  const WS_PORT = process.env.WS_PORT || cfg.WS_PORT;
+const HOST = process.env.HOST || '0.0.0.0';
+const PORT = Number(process.env.PORT) || cfg.HTTP_PORT;
+const WS_PORT = Number(process.env.WS_PORT) || cfg.WS_PORT;
 
-  await db.init();
-  console.log('[DB] Database initialized');
+console.log(`[boot] wormzilla server | node ${process.version} | cwd ${process.cwd()}`);
+console.log(`[boot] HTTP ${HOST}:${PORT} (PORT=${process.env.PORT || `unset, default ${cfg.HTTP_PORT}`})`);
 
-  app.listen(HTTP_PORT, () => {
-    console.log(`[HTTP] Server listening on http://localhost:${HTTP_PORT}`);
+// Listen first: the port must be open as soon as the process starts, before
+// any async work, or the platform's port detection times out.
+const httpServer = app.listen(PORT, HOST, () => {
+  console.log(`[ready] HTTP server listening on http://${HOST}:${PORT}`);
+});
+
+httpServer.on('error', (err) => {
+  console.error(`[FATAL] HTTP server could not bind ${HOST}:${PORT}: ${err.message}`);
+  process.exit(1);
+});
+
+dbReady = db.init()
+  .then(() => console.log('[DB] Database initialized'))
+  .catch((err) => {
+    console.error('[FATAL] database init failed:', err);
+    process.exit(1);
   });
 
-  startGameServer(Number(WS_PORT));
-}
-
-startServer().catch(err => {
-  console.error('[FATAL]', err);
-  process.exit(1);
+dbReady.then(() => {
+  try {
+    startGameServer(WS_PORT);
+  } catch (err) {
+    // The game socket is a separate port; its failure must not take down HTTP.
+    console.error('[GameServer] failed to start:', err.message);
+  }
 });

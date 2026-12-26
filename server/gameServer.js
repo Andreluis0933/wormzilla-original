@@ -149,6 +149,18 @@ function startGameServer(port) {
   spawnBots();
   wss = new WebSocket.Server({ port });
 
+  // A bind failure (port already in use, etc.) must not crash the process:
+  // ws re-emits the underlying server's 'error', and an unhandled 'error'
+  // event would take the HTTP server down with it.
+  wss.on('error', (err) => {
+    console.error(`[GameServer] WebSocket server error on port ${port}: ${err.message}`);
+  });
+
+  wss.on('listening', () => {
+    console.log(`[GameServer] WebSocket listening on port ${port}`);
+    setInterval(gameTick, cfg.TICK_RATE);
+  });
+
   wss.on('connection', (ws, req) => {
     ws.binaryType = 'nodebuffer';
     ws._player = null;
@@ -183,9 +195,8 @@ function startGameServer(port) {
 
   // ─── Game Loop ─────────────────────────────────────────────────────────
 
-  setInterval(gameTick, cfg.TICK_RATE);
-
-  console.log(`[GameServer] WebSocket listening on port ${port}`);
+  // Started from the 'listening' handler above, so a failed bind does not
+  // leave a tick loop burning CPU for a socket nobody can connect to.
 }
 
 // ─── Message Handler ───────────────────────────────────────────────────────
