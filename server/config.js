@@ -14,7 +14,7 @@ module.exports = {
   TICK_RATE: 95,       // MUST be 95ms -- client hardcodes 95 in Cl() and Ge() interpolation
   
   // Food
-  FOOD_COUNT_MAX: 5000,
+  FOOD_COUNT_MAX: 12000,
   // NOTE: must match the client's actual portionDict food-id range, decoded
   // from media/registry.wormzilla -- the real registry only defines food
   // texture ids 0-33 (34 entries: "food_0".."food_33"). Ability orb textures
@@ -30,7 +30,7 @@ module.exports = {
   FOOD_VALUE: 0.005,
   
   // Ability
-  ABILITY_COUNT_MAX: 50,
+  ABILITY_COUNT_MAX: 250,
   ABILITY_TYPES: 8,
   ABILITY_DURATION_MS: 10000,
   
@@ -61,7 +61,7 @@ module.exports = {
   // Worm
   // Initial kb chosen so worm spawns with score 12 (kb * 50 = 12 → kb = 0.24).
   // calcSegmentCount(0.24) returns 3 (minimum), giving a tiny starting worm.
-  INITIAL_LENGTH: 0.24,
+  INITIAL_LENGTH: 500,
   MIN_LENGTH: 0.20,
   BOOST_MIN_LENGTH: 0.24,
   // ef and Og must match client defaults (from client source: lh=500, ef=4e3, Og=7e3)
@@ -80,4 +80,8 @@ module.exports = {
   // Minimap
   MINIMAP_SIZE: 500,
   MINIMAP_TICK_INTERVAL: 5, // every N ticks
+
+  // Score shown = kb * 50 * SCORE_MULT on the client (Ye.prototype.Ze).
+  // Keeps worm growth (kb) independent from the huge arcade-style score.
+  SCORE_MULT: 400,
 };

@@ -127,6 +127,9 @@ function checkWormCollisions(world) {
   for (let i = 0; i < players.length; i++) {
     const A = players[i];
     if (A.dead) continue;
+    // Brief spawn protection: a fresh worm cannot be killed while it is still
+    // materialising in the middle of the lobby.
+    if (A.protectedUntil && Date.now() < A.protectedUntil) continue;
 
     // Wall check
     if (checkWall(A)) {
@@ -139,6 +142,11 @@ function checkWormCollisions(world) {
       if (i === j) continue;
       const B = players[j];
       if (B.dead) continue;
+      if (B.protectedUntil && Date.now() < B.protectedUntil) continue;
+      // Bots never kill each other through normal collision (they would all
+      // wipe each other out in seconds); the periodic skirmish in gameServer
+      // is what produces bot kills for the feed.
+      if (A.isBot && B.isBot) continue;
 
       // A's head vs B's head (head-on collision)
       const headR2 = (A.getRadius() + B.getRadius()) * 0.5;

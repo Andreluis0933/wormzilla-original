@@ -33812,11 +33812,27 @@ fn mainFragment(
             "adErrorCallbackFn",
             (history.back = function () {}),
             {
-                1: ["[VIP] ", 16766720],
-                2: ["[YT] ", 16711680],
-                3: ["[TT] ", 16711680],
+                1: ["[Owner] ", 3017215],
+                2: ["[VIP] ", 16766720],
+                3: ["[YT] ", 16711680],
                 4: ["[Admin] ", 16766720]
             }),
+        WzTint = function (h) {
+            h = (h || "").toLowerCase();
+            if (h.indexOf("arctic") >= 0) return 3792870;
+            if (h.indexOf("winter") >= 0) return 12577791;
+            if (h.indexOf("leopard") >= 0) return 16114058;
+            if (h.indexOf("specter") >= 0) return 11693055;
+            if (h.indexOf("tiger") >= 0) return 16747581;
+            if (h.indexOf("tundra") >= 0) return 5999871;
+            if (h.indexOf("blizzard") >= 0) return 10414335;
+            if (h.indexOf("ocean") >= 0) return 3073736;
+            if (h.indexOf("nebula") >= 0) return 13655295;
+            if (h.indexOf("cosmos") >= 0) return 8350719;
+            if (h.indexOf("mace") >= 0) return 16735354;
+            if (h.indexOf("star") >= 0) return 16767050;
+            return 3792870;
+        },
         AS = class extends xe {
             constructor(i) {
                 (super(),
@@ -33926,7 +33942,7 @@ fn mainFragment(
             "1p": 1,
             "1q": 1,
             "1r": 238,
-            "1s": 1,
+            "1s": 2,
             "1t": 0,
             "1u": 0,
             "1v": 0,
@@ -35039,6 +35055,7 @@ fn mainFragment(
                     (this.i[0] = this.Rh(0, new T.ob(), new T.ob())));
                 for (var h = 1; h < 797; h++) this.i[h] = this.Rh(h, new T.ob(), new T.ob());
                 this.Zh = this.Wh = this.bh = 0;
+                this.wt = null;
             }
             function X(h, p) {
                 ((this.J = h), this.J.Aa(!1), (this.id = p), this.id.Aa(!1));
@@ -35128,18 +35145,18 @@ fn mainFragment(
                         ["vertex"]:
                             "precision highp float;\nattribute vec2 aVertexPosition;\nattribute vec2 aTexCoord;\nuniform mat3 uProjectionMatrix;\nuniform mat3 uWorldTransformMatrix;\nuniform mat3 uTransformMatrix;\nvarying vec2 vTexCoord;\nvoid main() {\n    vTexCoord = aTexCoord;    \n    vec3 vertexPosition = vec3(aVertexPosition, 1.0);\n    mat3 mvp = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix;\n    gl_Position = vec4((mvp * vertexPosition).xy, 0.0, 1.0);\n}",
                         ["fragment"]:
-                            "precision highp float;\n\nvarying vec2 vTexCoord;\nuniform vec4 uColorOverlay;\nuniform sampler2D uTexture;\nuniform vec2 uTextureScale;\nuniform vec2 uTextureOffset;\n\nvoid main() {\n    vec4 textureColor = texture2D(uTexture, vTexCoord * uTextureScale + uTextureOffset);    \n    vec4 adjustedColor = textureColor * 0.3;    \n    vec4 overlayColor = vec4(uColorOverlay.rgb, 0.0) * uColorOverlay.a;    \n    gl_FragColor = adjustedColor + overlayColor;\n}"
+                            "precision highp float;\n\nvarying vec2 vTexCoord;\nuniform vec4 uColorOverlay;\nuniform sampler2D uTexture;\nuniform vec2 uTextureScale;\nuniform vec2 uTextureOffset;\n\nvoid main() {\n    vec4 textureColor = texture2D(uTexture, vTexCoord * uTextureScale + uTextureOffset);    \n    vec4 adjustedColor = textureColor * 0.22;    \n    vec4 overlayColor = vec4(uColorOverlay.rgb, 0.0) * uColorOverlay.a;    \n    gl_FragColor = adjustedColor + overlayColor;\n}"
                     },
                     ["gpu"]: {
                         ["vertex"]: {
                             ["entryPoint"]: "vertmain",
                             ["source"]:
-                                "struct GlobalUniforms {\n    uProjectionMatrix:mat3x3<f32>,\n    uWorldTransformMatrix:mat3x3<f32>,\n    uWorldColorAlpha: vec4<f32>,\n    uResolution: vec2<f32>,\n}\n\nstruct LocalUniforms {\n    uTransformMatrix:mat3x3<f32>,\n    uColor:vec4<f32>,\n    uRound:f32,\n}\n\n\n@group(0) @binding(0) var<uniform> globalUniforms : GlobalUniforms;\n@group(1) @binding(0) var<uniform> localUniforms : LocalUniforms;\n\nstruct VertexOutput {\n    @builtin(position) position: vec4<f32>,\n    @location(0) vTexCoord: vec2<f32>,\n};\n\n\n@vertex\nfn vertmain(\n    @location(0) aVertexPosition : vec2<f32>,\n    @location(1) aTexCoord : vec2<f32>,\n) -> VertexOutput {     \n    var mvp = globalUniforms.uProjectionMatrix \n        * globalUniforms.uWorldTransformMatrix \n        * localUniforms.uTransformMatrix;\n    \n    var output: VertexOutput;\n\n    output.position = vec4<f32>(mvp * vec3<f32>(aVertexPosition, 1.0), 1.0);\n    output.vTexCoord = aTexCoord;\n\n    return output; \n};\n\nstruct Uniforms {\n    uColorOverlay: vec4<f32>,\n    uTextureScale: vec2<f32>,\n    uTextureOffset: vec2<f32>,\n}\n\n@group(2) @binding(0) var uTexture : texture_2d<f32>;\n@group(2) @binding(1) var uSampler : sampler;\n@group(2) @binding(2) var<uniform> uniforms : Uniforms;\n\n@fragment\nfn fragmain(\n    @location(0) vTexCoord: vec2<f32>,\n) -> @location(0) vec4<f32> {\n    let textureColor: vec4<f32> = textureSample(uTexture, uSampler, vTexCoord * uniforms.uTextureScale + uniforms.uTextureOffset);\n    let adjustedColor: vec4<f32> = textureColor * 0.3;\n    let overlayColor: vec4<f32> = vec4<f32>(uniforms.uColorOverlay.rgb, 0.0) * uniforms.uColorOverlay.a;\n    return adjustedColor + overlayColor;\n};"
+                                "struct GlobalUniforms {\n    uProjectionMatrix:mat3x3<f32>,\n    uWorldTransformMatrix:mat3x3<f32>,\n    uWorldColorAlpha: vec4<f32>,\n    uResolution: vec2<f32>,\n}\n\nstruct LocalUniforms {\n    uTransformMatrix:mat3x3<f32>,\n    uColor:vec4<f32>,\n    uRound:f32,\n}\n\n\n@group(0) @binding(0) var<uniform> globalUniforms : GlobalUniforms;\n@group(1) @binding(0) var<uniform> localUniforms : LocalUniforms;\n\nstruct VertexOutput {\n    @builtin(position) position: vec4<f32>,\n    @location(0) vTexCoord: vec2<f32>,\n};\n\n\n@vertex\nfn vertmain(\n    @location(0) aVertexPosition : vec2<f32>,\n    @location(1) aTexCoord : vec2<f32>,\n) -> VertexOutput {     \n    var mvp = globalUniforms.uProjectionMatrix \n        * globalUniforms.uWorldTransformMatrix \n        * localUniforms.uTransformMatrix;\n    \n    var output: VertexOutput;\n\n    output.position = vec4<f32>(mvp * vec3<f32>(aVertexPosition, 1.0), 1.0);\n    output.vTexCoord = aTexCoord;\n\n    return output; \n};\n\nstruct Uniforms {\n    uColorOverlay: vec4<f32>,\n    uTextureScale: vec2<f32>,\n    uTextureOffset: vec2<f32>,\n}\n\n@group(2) @binding(0) var uTexture : texture_2d<f32>;\n@group(2) @binding(1) var uSampler : sampler;\n@group(2) @binding(2) var<uniform> uniforms : Uniforms;\n\n@fragment\nfn fragmain(\n    @location(0) vTexCoord: vec2<f32>,\n) -> @location(0) vec4<f32> {\n    let textureColor: vec4<f32> = textureSample(uTexture, uSampler, vTexCoord * uniforms.uTextureScale + uniforms.uTextureOffset);\n    let adjustedColor: vec4<f32> = textureColor * 0.22;\n    let overlayColor: vec4<f32> = vec4<f32>(uniforms.uColorOverlay.rgb, 0.0) * uniforms.uColorOverlay.a;\n    return adjustedColor + overlayColor;\n};"
                         },
                         ["fragment"]: {
                             ["entryPoint"]: "fragmain",
                             ["source"]:
-                                "struct GlobalUniforms {\n    uProjectionMatrix:mat3x3<f32>,\n    uWorldTransformMatrix:mat3x3<f32>,\n    uWorldColorAlpha: vec4<f32>,\n    uResolution: vec2<f32>,\n}\n\nstruct LocalUniforms {\n    uTransformMatrix:mat3x3<f32>,\n    uColor:vec4<f32>,\n    uRound:f32,\n}\n\n\n@group(0) @binding(0) var<uniform> globalUniforms : GlobalUniforms;\n@group(1) @binding(0) var<uniform> localUniforms : LocalUniforms;\n\nstruct VertexOutput {\n    @builtin(position) position: vec4<f32>,\n    @location(0) vTexCoord: vec2<f32>,\n};\n\n\n@vertex\nfn vertmain(\n    @location(0) aVertexPosition : vec2<f32>,\n    @location(1) aTexCoord : vec2<f32>,\n) -> VertexOutput {     \n    var mvp = globalUniforms.uProjectionMatrix \n        * globalUniforms.uWorldTransformMatrix \n        * localUniforms.uTransformMatrix;\n    \n    var output: VertexOutput;\n\n    output.position = vec4<f32>(mvp * vec3<f32>(aVertexPosition, 1.0), 1.0);\n    output.vTexCoord = aTexCoord;\n\n    return output; \n};\n\nstruct Uniforms {\n    uColorOverlay: vec4<f32>,\n    uTextureScale: vec2<f32>,\n    uTextureOffset: vec2<f32>,\n}\n\n@group(2) @binding(0) var uTexture : texture_2d<f32>;\n@group(2) @binding(1) var uSampler : sampler;\n@group(2) @binding(2) var<uniform> uniforms : Uniforms;\n\n@fragment\nfn fragmain(\n    @location(0) vTexCoord: vec2<f32>,\n) -> @location(0) vec4<f32> {\n    let textureColor: vec4<f32> = textureSample(uTexture, uSampler, vTexCoord * uniforms.uTextureScale + uniforms.uTextureOffset);\n    let adjustedColor: vec4<f32> = textureColor * 0.3;\n    let overlayColor: vec4<f32> = vec4<f32>(uniforms.uColorOverlay.rgb, 0.0) * uniforms.uColorOverlay.a;\n    return adjustedColor + overlayColor;\n};"
+                                "struct GlobalUniforms {\n    uProjectionMatrix:mat3x3<f32>,\n    uWorldTransformMatrix:mat3x3<f32>,\n    uWorldColorAlpha: vec4<f32>,\n    uResolution: vec2<f32>,\n}\n\nstruct LocalUniforms {\n    uTransformMatrix:mat3x3<f32>,\n    uColor:vec4<f32>,\n    uRound:f32,\n}\n\n\n@group(0) @binding(0) var<uniform> globalUniforms : GlobalUniforms;\n@group(1) @binding(0) var<uniform> localUniforms : LocalUniforms;\n\nstruct VertexOutput {\n    @builtin(position) position: vec4<f32>,\n    @location(0) vTexCoord: vec2<f32>,\n};\n\n\n@vertex\nfn vertmain(\n    @location(0) aVertexPosition : vec2<f32>,\n    @location(1) aTexCoord : vec2<f32>,\n) -> VertexOutput {     \n    var mvp = globalUniforms.uProjectionMatrix \n        * globalUniforms.uWorldTransformMatrix \n        * localUniforms.uTransformMatrix;\n    \n    var output: VertexOutput;\n\n    output.position = vec4<f32>(mvp * vec3<f32>(aVertexPosition, 1.0), 1.0);\n    output.vTexCoord = aTexCoord;\n\n    return output; \n};\n\nstruct Uniforms {\n    uColorOverlay: vec4<f32>,\n    uTextureScale: vec2<f32>,\n    uTextureOffset: vec2<f32>,\n}\n\n@group(2) @binding(0) var uTexture : texture_2d<f32>;\n@group(2) @binding(1) var uSampler : sampler;\n@group(2) @binding(2) var<uniform> uniforms : Uniforms;\n\n@fragment\nfn fragmain(\n    @location(0) vTexCoord: vec2<f32>,\n) -> @location(0) vec4<f32> {\n    let textureColor: vec4<f32> = textureSample(uTexture, uSampler, vTexCoord * uniforms.uTextureScale + uniforms.uTextureOffset);\n    let adjustedColor: vec4<f32> = textureColor * 0.22;\n    let overlayColor: vec4<f32> = vec4<f32>(uniforms.uColorOverlay.rgb, 0.0) * uniforms.uColorOverlay.a;\n    return adjustedColor + overlayColor;\n};"
                         }
                     },
                     ["resources"]: {
@@ -35718,6 +35735,19 @@ fn mainFragment(
                             h = new T.Db("def_eyes", _, 0, 0, 42, 80, 75, 64, 128, 128),
                             p = new T.Db("def_mouth", _, 46, 0, 20, 48, 109, 63, 128, 128),
                             _ = new T.Db("def_skin_base", _, 46, 52, 64, 64, 0, 0, 0, 0);
+                        var _wzBase = _;
+                        Te.load("/images/worm_base_white.webp").then((L) => {
+                            ((_wzBase.Bd = L),
+                                (_wzBase.lb = 0),
+                                (_wzBase.mb = 0),
+                                (_wzBase.ug = 64),
+                                (_wzBase.vg = 64),
+                                (_wzBase.Yh = 64),
+                                (_wzBase.ci = 64),
+                                (_wzBase.km = 1),
+                                (_wzBase.qm = 1),
+                                (_wzBase.Cd = !1));
+                        });
                         ((h = T.Ig.Ck(_, h, p)),
                             (this.bb = new T.ki({}, h)),
                             (this.gc = this.ni = -1e4),
@@ -35836,13 +35866,15 @@ fn mainFragment(
                         if (0 < I.length && 0 < V.length)
                             for (var J = 0; J < this.i.length; J++)
                                 (this.i[J].J.sb(N ? _.Xh : I[J % I.length]),
+                                    this.i[J].J.Ud(this.wt == null ? 16777215 : this.wt),
                                     this.i[J].id.sb(F.w.u.Ii),
-                                    this.i[J].id.Ud(V[J % V.length]),
+                                    this.i[J].id.Ud(this.wt == null ? V[J % V.length] : this.wt),
                                     (this.i[J].id.o.alpha = Q[J % Q.length]));
                         this.H.rc(g, x, P, w);
                     }),
                     (M.prototype.bi = function (h) {
                         F.w.h.T.F.gb = h;
+                        this.wt = h === 1 ? 3792870 : null;
                         let p = F.w.u.S().we(h),
                             _ = !p.Pb,
                             g = p.Ja;
@@ -35857,8 +35889,9 @@ fn mainFragment(
                         if (g.length && x.length)
                             for (let w = 0; w < this.i.length; ++w)
                                 (this.i[w].J.sb(_ ? p.Xh : g[w % g.length]),
+                                    this.i[w].J.Ud(this.wt == null ? 16777215 : this.wt),
                                     this.i[w].id.sb(F.w.u.Ii),
-                                    this.i[w].id.Ud(x[w % x.length]),
+                                    this.i[w].id.Ud(this.wt == null ? x[w % x.length] : this.wt),
                                     (this.i[w].id.o.alpha = P[w % P.length]));
                     }),
                     (M.prototype.Wm = function (h) {
@@ -36520,7 +36553,7 @@ fn mainFragment(
                                         : w < 0
                                           ? "-" + Math.floor(w)
                                           : "0"),
-                                (P = Math.min(1.5, 0.5 + w / 600)),
+                                (P = Math.min(1.05, 0.45 + w / 900)),
                                 (w =
                                     w < 1
                                         ? "0xFFFFFF"
@@ -36599,7 +36632,7 @@ fn mainFragment(
                                 style: {
                                     fill: P,
                                     fontFamily: "PTSans",
-                                    fontSize: 36
+                                    fontSize: 58
                                 }
                             }),
                                 this.anchor.set(0.5),
@@ -36672,6 +36705,7 @@ fn mainFragment(
                     }),
                     (he.prototype.m = function () {
                         ((this.ca.background.color = 0),
+                            (D["1s"] = 2),
                             (this.nd.Wc["zIndex"] = 10),
                             this.Va["addChild"](this.nd.Wc),
                             (this.Yg["zIndex"] = 20),
@@ -36964,7 +36998,7 @@ fn mainFragment(
                             (this.Cb["height"] = _),
                             Ie["1g"]["1c"] ||
                                 ((this.Ec["position"]["x"] = Kt ? 130 : 200),
-                                (this.Ec["position"]["y"] = Kt ? 50 : 10)),
+                                (this.Ec["position"]["y"] = Kt ? 50 : 90)),
                             Ie["1b"]["1c"] ||
                                 ((Xs["position"]["x"] = p - 120), (Xs["position"]["y"] = _ - 210)),
                             Ie["1c"]["1c"] ||
@@ -37070,8 +37104,7 @@ fn mainFragment(
                                               0.1 + this.Bc * (0.5 + 0.5 * this.Xi) * 0.2
                                           ))
                                         : ((this.Bc = 0),
-                                          (_ = z.Cg(Math.floor(this.Vb), 1, 0.75)),
-                                          this.nd.Ud(_[0], _[1], _[2], 0.1)),
+                                          this.nd.Ud(0.055, 0.026, 0.01, 0.95)),
                                     _ = 0;
                                 _ < this.Ya.children.length;
                                 _++
@@ -37328,26 +37361,25 @@ fn mainFragment(
                         return (
                             (h.prototype.xa = function (_) {
                                 for (var g in this.qc)
-                                    (_[g] != null && _[g].sa) ||
+                                    (+g < 5) ||
                                         (z.Ga(this.qc[g]), delete this.qc[g]);
-                                for (var x in ((g = 0), _)) {
-                                    var P,
-                                        w,
-                                        R = _[x];
-                                    if (R.sa) {
-                                        let I = this.qc[x];
-                                        (I ||
-                                            ((P = F.w.u.S().Oh(R.X).Ja),
-                                            (I = new xe()),
-                                            (P = new Fe(P.Dg())),
-                                            (w = new Le({
+                                var base = [33, 40, 19, 27, 15];
+                                for (var x = 0, g = 0; x < 5; x++) {
+                                    var R = _[x],
+                                        sa = R != null && R.sa,
+                                        I = this.qc[x];
+                                    if (!I) {
+                                        var P = F.w.u.S().Oh(x).Ja,
+                                            w = new Le({
                                                 text: "40",
                                                 style: {
                                                     fontFamily: "PTSans",
                                                     fontSize: 20,
                                                     fill: 16777215
                                                 }
-                                            })),
+                                            });
+                                        (I = new xe()),
+                                            (P = new Fe(P.Dg())),
                                             (I.gi = 0),
                                             (P.width = 40),
                                             (P.height = 40),
@@ -37357,14 +37389,14 @@ fn mainFragment(
                                             I.addChild(P),
                                             I.addChild(w),
                                             (this.qc[x] = I),
-                                            this.addChild(I)),
-                                            (I.getChildAt(1).text = Math.round(
-                                                (1 - R.Fe) * p[R.X]
-                                            )),
-                                            (I.gi = R.Fe),
-                                            (I.position.x = g),
-                                            (g += 40));
+                                            this.addChild(I);
                                     }
+                                    (I.getChildAt(1).text = sa
+                                        ? Math.round((1 - R.Fe) * p[R.X])
+                                        : base[x]),
+                                        (I.gi = sa ? R.Fe : 0),
+                                        (I.position.x = g),
+                                        (g += 40);
                                 }
                             }),
                             h
@@ -37394,7 +37426,7 @@ fn mainFragment(
                                 w = 0;
                             (w >= this.K.length && this.Qd(),
                                 this.K[w].We(1, "white"),
-                                this.K[w].Xe("", k.je, `(${F.w.h.xi} online)`),
+                                this.K[w].Xe("", "Top 10", `(${F.w.h.xi} online)`),
                                 (this.K[w].position.y = P),
                                 (P += this.Te),
                                 (w += 1),
@@ -37422,7 +37454,7 @@ fn mainFragment(
                                           ? ((V = (
                                                 x ? F.w.u.S().xe(Q.F.qi).Ie : F.w.u.S().we(Q.F.gb)
                                             ).wg),
-                                            (Q = this.Ob ? Q.F.$a : "---") || "No nickname")
+                                            (Q = (Q.F.Jf && Zh[Q.F.Jf] ? Zh[Q.F.Jf][0] : "") + ((this.Ob ? Q.F.$a : "---") || "No nickname")))
                                           : ((V = "gray"), "No nickname");
                                 (N && (P += this.Od),
                                     w >= this.K.length && this.Qd(),
@@ -37751,7 +37783,7 @@ fn mainFragment(
                                 w = 1 & (I = g.f()),
                                 R = 4 & I;
                             for (x in (2 & I &&
-                                ((I = P.Kb), P.Ze(g.n()), 0 < (I = P.Kb - I)) &&
+                                ((I = P.Kb), P.Ze(g.n()), 0 < (I = P.Kb - I) && I < 8e6) &&
                                 F.w.g.v.D.rd.Hl(I),
                             R && (this.h.Hi = g.n()),
                             (R = g.n()),
@@ -37918,7 +37950,7 @@ fn mainFragment(
                     }),
                     (be.prototype.Ce = function (h, p) {
                         ((h = Math.min(2.5, 1.5 * this.md)),
-                            (this.ve = z.Q(this.ve, Math.min(0.5, +this.md), p, 0.0025)),
+                            (this.ve = z.Q(this.ve, Math.min(0.85, +this.md), p, 0.0025)),
                             (this.Yf = z.Q(this.Yf, h, p, 0.0025)),
                             (this.Ma = z.Q(this.Ma, this.Sg, p, 0.0025)));
                     }),
@@ -37943,18 +37975,18 @@ fn mainFragment(
                                   ? this.Na.aa(
                                         h.Ic,
                                         h.Lc,
-                                        2 * h.ve * D["1q"],
+                                        3.6 * h.ve * D["1q"],
                                         +h.Ma,
-                                        1.2 * p * D["1q"],
-                                        0.8 * h.Ma
+                                        2.4 * p * D["1q"],
+                                        0.95 * h.Ma
                                     )
                                   : this.Na.aa(
                                         h.Ic,
                                         h.Lc,
-                                        2 * h.ve * D["1p"],
+                                        3.2 * h.ve * D["1p"],
                                         +h.Ma,
-                                        2 * p * D["1p"],
-                                        0.3 * h.Ma
+                                        1.9 * p * D["1p"],
+                                        0.8 * h.Ma
                                     ))
                             : this.Na.ja();
                     }),
@@ -38809,7 +38841,7 @@ fn mainFragment(
                         ((this.cb = h), this.jh(p));
                     }),
                     (Ye.prototype.Ze = function (h) {
-                        this.Kb = 50 * h;
+                        this.Kb = 20000 * h;
                         var p = h,
                             _ =
                                 (h > this.C.ef &&
@@ -38965,6 +38997,7 @@ fn mainFragment(
                     (Ye.prototype.Wj = function () {
                         var h;
                         (this.qa == null ? (this.qa = new T.mg()) : z.Ga(this.qa.Ba),
+                            (this.qa.wt = this.F.gb === 1 ? WzTint(this.F.$a) : null),
                             this.qa.rc(
                                 F.w.h.C.vc,
                                 F.w.u.S().xe(this.F.qi),
@@ -39060,6 +39093,7 @@ fn mainFragment(
                         ((this.hc = b), (this.Vf = h), this.sg());
                     }),
                     (nt.prototype.sg = function () {
+                        this.A.wt = this.hc.pa === 1 ? 3792870 : null;
                         this.A.rc(
                             T.Sb.si,
                             null,
@@ -40462,7 +40496,7 @@ fn mainFragment(
                         T: null,
                         Wb: {},
                         xb: {},
-                        Hi: 12.5,
+                        Hi: 18,
                         Pc: 40,
                         Fd: 1,
                         Sh: -1,

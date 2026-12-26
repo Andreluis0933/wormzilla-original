@@ -130,6 +130,7 @@ class Player {
     // invisible forever, even though Section 11 keeps updating its position
     // correctly every tick after that.
     this.selfRendered = false;
+    this.protectedUntil = 0;
   }
 
   _initSegments() {
@@ -147,7 +148,7 @@ class Player {
   }
 
   getRadius() { return collisionRadius(this.kb); }
-  getScore()  { return Math.floor(this.kb * 50); }
+  getScore()  { return Math.floor(this.kb * 50 * cfg.SCORE_MULT); }
 }
 
 // ─── Food ──────────────────────────────────────────────────────────────────
@@ -218,9 +219,10 @@ class WorldState {
     }
   }
 
-  addPlayer(player) {
+  addPlayer(player, withInitialItems = true) {
     this.players.set(player.id, player);
     this.newPlayers.push(player);
+    if (!withInitialItems) return;
     // Add all existing food to newFood so new player gets all initial food
     this.newFood.push(...this.food.values());
     // Add all existing abilities to newAbilities
@@ -232,8 +234,21 @@ class WorldState {
   }
 
   maintainFood() {
+    const players = Array.from(this.players.values()).filter(p => !p.dead);
     while (this.food.size < cfg.FOOD_COUNT_MAX) {
-      const f = spawnFood();
+      let pos;
+      if (players.length && Math.random() < 0.9) {
+        const p = players[Math.floor(Math.random() * players.length)];
+        const a = Math.random() * 2 * Math.PI;
+        const r = 6 + Math.random() * 70;
+        const x = p.headX + Math.cos(a) * r;
+        const y = p.headY + Math.sin(a) * r;
+        const lim = cfg.WORLD_HALF * 0.97;
+        pos = (x * x + y * y < lim * lim) ? { x, y } : randomWorldPos();
+      } else {
+        pos = randomWorldPos();
+      }
+      const f = new Food(pos.x, pos.y, Math.floor(Math.random() * cfg.FOOD_TYPES), 1);
       this.food.set(f.id, f);
       this.newFood.push(f);
     }
@@ -250,12 +265,19 @@ class WorldState {
   spawnBodyFood(player) {
     const segs = player.segments;
     const bodyFoods = [];
-    const step = Math.max(1, Math.floor(segs.length / 50)); // limit body food count
+    const step = Math.max(1, Math.floor(segs.length / 110));
     for (let i = 0; i < segs.length; i += step) {
-      const f = new Food(segs[i].x, segs[i].y, cfg.FOOD_TYPES - 1, 3);
-      f.isBodyFood = true;
-      this.food.set(f.id, f);
-      bodyFoods.push(f);
+      for (let k = 0; k < 2; k++) {
+        const f = new Food(
+          segs[i].x + (Math.random() - 0.5) * 1.2,
+          segs[i].y + (Math.random() - 0.5) * 1.2,
+          Math.floor(Math.random() * cfg.FOOD_TYPES),
+          3
+        );
+        f.isBodyFood = true;
+        this.food.set(f.id, f);
+        bodyFoods.push(f);
+      }
     }
     this.newFood.push(...bodyFoods);
     return bodyFoods;

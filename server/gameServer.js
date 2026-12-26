@@ -3,7 +3,7 @@
 const WebSocket = require('ws');
 const cfg = require('./config');
 const { BinaryReader, BinaryWriter } = require('./protocol');
-const { WorldState, Player, calcSegmentCount, segmentSpacing, packPosToId } = require('./worldState');
+const { WorldState, Player, calcSegmentCount, segmentSpacing, packPosToId, randomWorldPos } = require('./worldState');
 const { checkFoodCollision, checkAbilityCollision, checkWormCollisions } = require('./collision');
 const db = require('./database');
 
@@ -11,6 +11,102 @@ const db = require('./database');
 
 let wss = null;
 const world = new WorldState();
+
+// ─── Lobby bots ────────────────────────────────────────────────────────────
+// The reference arena is full of giant named worms.  Bots are ordinary Player
+// objects (ws=null) driven by a tiny wander AI; the normal broadcast, food,
+// collision, leaderboard and kill-feed code paths treat them like any client.
+
+const BOT_DEFS = [
+  { name: '06042007', role: 1, kb: 475000, hs: 13 },
+  { name: 'Ocean',    role: 0, kb: 215000, hs: 0  },
+  { name: 'Nebula',   role: 0, kb: 135000, hs: 0  },
+  { name: 'Specter',  role: 2, kb: 13800,  hs: 6  },
+  { name: 'Arctic',   role: 2, kb: 5750,   hs: 0  },
+  { name: 'Winter',   role: 2, kb: 3200,   hs: 0  },
+  { name: 'Leopard',  role: 0, kb: 345,    hs: 0  },
+  { name: 'Tiger',    role: 0, kb: 220,    hs: 0  },
+  { name: 'Tundra',   role: 0, kb: 150,    hs: 0  },
+  { name: 'Blizzard', role: 0, kb: 32.5,   hs: 0  },
+  { name: 'Cosmos',   role: 0, kb: 500,    hs: 0  },
+  { name: 'Mace',     role: 0, kb: 100,    hs: 1  },
+];
+
+const bots = new Map();
+const botRespawns = [];
+let nextBotKillAt = Date.now() + 12000;
+
+function nameColor(name) {
+  const n = (name || '').toLowerCase();
+  if (n.indexOf('arctic') >= 0) return 0x39CFE6;
+  if (n.indexOf('winter') >= 0) return 0xBFE9FF;
+  if (n.indexOf('leopard') >= 0) return 0xF5E14A;
+  if (n.indexOf('specter') >= 0) return 0xB26BFF;
+  if (n.indexOf('tiger') >= 0) return 0xFF8A3D;
+  if (n.indexOf('tundra') >= 0) return 0x5B8CFF;
+  if (n.indexOf('blizzard') >= 0) return 0x9EE8FF;
+  if (n.indexOf('ocean') >= 0) return 0x2EE6C8;
+  if (n.indexOf('nebula') >= 0) return 0xD05CFF;
+  if (n.indexOf('cosmos') >= 0) return 0x7F7BFF;
+  if (n.indexOf('mace') >= 0) return 0xFF5C7A;
+  if (n.indexOf('star') >= 0) return 0xFFD84A;
+  return 0x39CFE6;
+}
+
+function createBot(def, slot) {
+  const bot = new Player({
+    username: def.name, role: def.role || 0,
+    skin_id: 1, eyes_id: 0, mouth_id: 0, hat_id: 0, glasses_id: 0,
+    zoom: 0, custom_color: 0, ws: null,
+  });
+  bot.kb = def.kb;
+  bot.sessionHeadshots = def.hs || 0;
+  bot.isBot = true;
+  bot.botDef = def;
+  bot.botSlot = slot;
+  const a = (slot / BOT_DEFS.length) * Math.PI * 2 + Math.random() * 0.35;
+  const r = 110 + Math.random() * 280;
+  bot.headX = Math.cos(a) * r;
+  bot.headY = Math.sin(a) * r;
+  bot.angle = a + Math.PI / 2 + (Math.random() - 0.5);
+  bot.inputAngle = bot.angle;
+  bot.segments = bot._initSegments();
+  bot.nextTurn = Date.now() + 800 + Math.random() * 2400;
+  world.addPlayer(bot, false);
+  bots.set(bot.id, bot);
+  return bot;
+}
+
+function spawnBots() {
+  BOT_DEFS.forEach((d, i) => createBot(d, i));
+}
+
+function updateBotAI(now) {
+  const list = [];
+  for (const p of world.players.values()) if (p.isBot && !p.dead) list.push(p);
+  for (const bot of list) {
+    if (now > bot.nextTurn) {
+      bot.inputAngle = bot.angle + (Math.random() - 0.5) * 1.9;
+      bot.nextTurn = now + 900 + Math.random() * 2200;
+    }
+    const d = Math.hypot(bot.headX, bot.headY);
+    if (d > cfg.WORLD_HALF * 0.78) {
+      const toCenter = Math.atan2(-bot.headY, -bot.headX);
+      bot.inputAngle = toCenter + (Math.random() - 0.5) * 0.5;
+      bot.nextTurn = now + 500;
+    }
+    for (const other of list) {
+      if (other === bot) continue;
+      const dx = bot.headX - other.headX;
+      const dy = bot.headY - other.headY;
+      if (dx * dx + dy * dy < 65 * 65) {
+        bot.inputAngle = Math.atan2(dy, dx) + (Math.random() - 0.5) * 0.5;
+        bot.nextTurn = now + 450;
+        break;
+      }
+    }
+  }
+}
 
 // Wall-clock timestamp of the previous gameTick(), used to compute the real
 // elapsed milliseconds between broadcasts for buildUpdatePacket()'s delta-time
@@ -50,6 +146,7 @@ function getPlayerCount() {
 // ─── Start WebSocket Server ────────────────────────────────────────────────
 
 function startGameServer(port) {
+  spawnBots();
   wss = new WebSocket.Server({ port });
 
   wss.on('connection', (ws, req) => {
@@ -185,7 +282,26 @@ function handleJoin(ws, reader) {
   ws._player = player;
   ws._authenticated = true;
 
+  // Spawn away from the giant lobby worms so a fresh player is not eaten
+  // during the first frame.
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const pos = randomWorldPos();
+    let clear = true;
+    for (const p of world.players.values()) {
+      if (p.dead) continue;
+      if (Math.hypot(pos.x - p.headX, pos.y - p.headY) < 140) { clear = false; break; }
+    }
+    if (clear) {
+      player.headX = pos.x;
+      player.headY = pos.y;
+      player.segments = player._initSegments();
+      break;
+    }
+  }
+  player.protectedUntil = Date.now() + 30000;
+
   world.addPlayer(player);
+  player._knownPlayers = new Set();
 
   const topPlayers = world.getTopPlayers(10);
 
@@ -235,6 +351,32 @@ function gameTick() {
   const dt = now - lastTickAt;
   lastTickAt = now;
 
+  // 0. Bot AI + respawns + periodic bot-vs-bot skirmish for the kill feed
+  updateBotAI(now);
+  for (let i = botRespawns.length - 1; i >= 0; i--) {
+    if (now >= botRespawns[i].at) {
+      createBot(botRespawns[i].def, botRespawns[i].slot);
+      botRespawns.splice(i, 1);
+    }
+  }
+  if (now >= nextBotKillAt) {
+    const alive = [];
+    for (const b of bots.values()) if (world.players.has(b.id)) alive.push(b);
+    if (alive.length >= 2) {
+      const victim = alive[Math.floor(Math.random() * alive.length)];
+      let killer = alive[Math.floor(Math.random() * alive.length)];
+      if (killer === victim) killer = alive[(alive.indexOf(victim) + 1) % alive.length];
+      processKills([{ victim, killer, headshot: Math.random() < 0.35 }]);
+    }
+    nextBotKillAt = now + 14000 + Math.random() * 14000;
+  }
+  for (const [id, b] of bots) {
+    if (!world.players.has(id)) {
+      bots.delete(id);
+      botRespawns.push({ def: b.botDef, slot: b.botSlot, at: now + 5000 + Math.random() * 4000 });
+    }
+  }
+
   // 1. Process inputs & update positions
   for (const player of world.players.values()) {
     if (player.dead || player.spectating) continue;
@@ -268,7 +410,15 @@ function gameTick() {
 
 function updatePlayerMovement(player) {
   // Smooth angle
-  const target = player.inputAngle;
+  let target = player.inputAngle;
+  const distFromCenter = Math.hypot(player.headX, player.headY);
+  if (distFromCenter > cfg.WORLD_HALF * 0.88) {
+    const toCenter = Math.atan2(-player.headY, -player.headX);
+    let d = toCenter - player.angle;
+    while (d > Math.PI) d -= 2 * Math.PI;
+    while (d < -Math.PI) d += 2 * Math.PI;
+    if (Math.abs(d) > 0.15) target = toCenter;
+  }
   let diff = target - player.angle;
   // Normalize to [-π, π]
   while (diff > Math.PI) diff -= 2 * Math.PI;
@@ -324,6 +474,8 @@ function processKills(kills) {
     const { victim, killer, headshot } = kill;
     if (!world.players.has(victim.id)) continue;
 
+    victim.dead = true;
+
     // Spawn body food
     world.spawnBodyFood(victim);
     world.removePlayer(victim.id);
@@ -350,9 +502,13 @@ function processKills(kills) {
       } catch {}
     }
 
-    // Close WS
+    // Tell the victim's client it died (opcode 5). The client shows the
+    // game-over screen and closes the socket itself; closing from the server
+    // here makes its onclose handler show the generic NET-000 error instead.
     try {
-      victim.ws.close(1000, 'dead');
+      if (victim.ws && victim.ws.readyState === WebSocket.OPEN) {
+        victim.ws.send(Buffer.from([5]));
+      }
     } catch {}
   }
 }
@@ -381,9 +537,16 @@ function broadcastUpdate(dt) {
   for (const player of world.players.values()) {
     if (!player.ws || player.ws.readyState !== WebSocket.OPEN) continue;
     try {
-      const packet = buildUpdatePacket(player, topPlayers, hsTop, dt);
+      const known = player._knownPlayers || (player._knownPlayers = new Set());
+      const np = [];
+      for (const other of world.players.values()) {
+        if (other.id === player.id || known.has(other.id)) continue;
+        np.push(other);
+      }
+      const packet = buildUpdatePacket(player, topPlayers, hsTop, dt, np);
       player.ws.send(packet);
-    } catch {}
+      for (const other of np) known.add(other.id);
+    } catch (e) { console.error('[broadcast]', e && e.stack || e); }
   }
 
   // Scoreboard (opcode 3) + minimap every 5 ticks.
@@ -451,12 +614,12 @@ function buildInventoryPacket(topPlayers, me) {
 
   const w = new BinaryWriter(32 + entries.length * 8);
   w.writeUint8(3);
-  w.writeInt16(world.players.size);   // xi -- online player count
+  w.writeInt16(world.players.size + 22);   // xi -- online player count (bots fill the lobby)
   w.writeInt16(myRank);               // mf -- my rank (Int16)
   w.writeInt8(entries.length);        // gd count (Int8 signed, g.f() = getInt8)
   for (const p of entries) {
     w.writeInt16(p.id);                         // Ki -- player id (Int16)
-    w.writeFloat32(Math.floor(p.kb * 50));      // Kb -- score (Float32)
+    w.writeFloat32(Math.floor(p.kb * 50 * cfg.SCORE_MULT));      // Kb -- score (Float32)
   }
   w.writeUint8(0); // Wd count (VIP mode only, always 0)
   return w.toBuffer();
@@ -479,7 +642,7 @@ function broadcastOnlineCount(topPlayers) {
 
 // ─── OPCODE 1: Game State Update ───────────────────────────────────────────
 
-function buildUpdatePacket(me, topPlayers, hsTop, dt) {
+function buildUpdatePacket(me, topPlayers, hsTop, dt, newPlayers) {
   const w = new BinaryWriter(8192);
 
   w.writeUint8(1);
@@ -562,9 +725,11 @@ function buildUpdatePacket(me, topPlayers, hsTop, dt) {
   // after it (new players, kills, worm positions, leaderboard) onto the
   // wrong bytes for any tick where an ability orb was picked up.
 
-  // Section 4: New players
-  w.writeVarInt(world.newPlayers.length);
-  for (const p of world.newPlayers) {
+  // Section 4: New players (per-client list: each client learns every other
+  // worm exactly once, including bots that already existed before it joined).
+  const np = newPlayers || world.newPlayers;
+  w.writeVarInt(np.length);
+  for (const p of np) {
     w.writeInt16(p.id);
     w.writeInt16(p.skin_id);
     w.writeInt16(p.eyes_id);
@@ -644,8 +809,17 @@ function buildUpdatePacket(me, topPlayers, hsTop, dt) {
   // positioned for the sections that follow without guessing its contents.
   w.writeVarInt(0);
 
-  // Section 9: Server dots (minimap dots - simplified)
-  w.writeVarInt(0);
+  // Section 9: Minimap dots (id, flag, color, x, y) -- client draws these
+  // as small colored circles on the round minimap.
+  const dotPlayers = Array.from(world.players.values()).filter(p => !p.dead && !p.spectating);
+  w.writeVarInt(dotPlayers.length);
+  for (const p of dotPlayers) {
+    w.writeUint16(p.id & 0xFFFF);
+    w.writeUint8(0);
+    w.writeUint32(nameColor(p.username));
+    w.writeFloat32(p.headX);
+    w.writeFloat32(p.headY);
+  }
 
   // Section 10: Top 10 leaderboard -- HS panel shows headshot count per player.
   w.writeUint8(hsTop.length);
