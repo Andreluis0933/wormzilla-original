@@ -145,9 +145,20 @@ function getPlayerCount() {
 
 // ─── Start WebSocket Server ────────────────────────────────────────────────
 
-function startGameServer(port) {
+// The game socket rides on the same HTTP server, so it is reachable on the
+// single port the platform exposes (PORT) and inherits its TLS termination.
+function startGameServer(httpServer) {
   spawnBots();
-  wss = new WebSocket.Server({ port });
+  wss = new WebSocket.Server({ server: httpServer });
+
+  wss.on('error', (err) => {
+    console.error(`[GameServer] WebSocket server error: ${err.message}`);
+  });
+
+  // A server that is already listening emits no further 'listening' event, so
+  // the tick loop is started here instead of from that handler.
+  console.log('[GameServer] WebSocket attached to the HTTP server (same port)');
+  setInterval(gameTick, cfg.TICK_RATE);
 
   wss.on('connection', (ws, req) => {
     ws.binaryType = 'nodebuffer';
@@ -183,9 +194,7 @@ function startGameServer(port) {
 
   // ─── Game Loop ─────────────────────────────────────────────────────────
 
-  setInterval(gameTick, cfg.TICK_RATE);
-
-  console.log(`[GameServer] WebSocket listening on port ${port}`);
+  // Started above, right after the socket is attached to the HTTP server.
 }
 
 // ─── Message Handler ───────────────────────────────────────────────────────
