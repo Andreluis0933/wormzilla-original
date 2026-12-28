@@ -374,9 +374,29 @@ app.get('/healthz', (req, res) => {
   res.status(200).send('ok');
 });
 
-// ─── Catch-all: serve index.html ──────────────────────────────────────────
+// ─── Catch-all: SPA fallback ──────────────────────────────────────────────
+// A missing static file must 404. Serving index.html for it would return
+// 200 text/html to image/audio requests, which the client then fails to
+// decode instead of treating as a missing asset.
+
+const ASSET_PREFIXES = [
+  '/media/',
+  '/images/',
+  '/img/',
+  '/bgs/',
+  '/audio/',
+  '/mobile/',
+  '/js/',
+  '/cdn-cgi/',
+];
 
 app.get('*', (req, res) => {
+  const isAsset =
+    path.extname(req.path) !== '' ||
+    ASSET_PREFIXES.some((prefix) => req.path.startsWith(prefix));
+  if (isAsset) {
+    return res.status(404).type('text/plain').send('Not found');
+  }
   res.sendFile(path.join(CLIENT_ROOT, 'index.html'));
 });
 
